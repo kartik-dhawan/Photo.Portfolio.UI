@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { AuthUser } from "@/lib/auth";
 import { canEdit } from "@/lib/auth";
 import { buildSnapshot, NotFoundError } from "./snapshot";
+import { auditRunEnabledServer } from "./flags";
 import { cachedPageRun, createRun, finishRun, runsInLastHour, setLastSiteRun, type RunDoc } from "./store";
 
 /**
@@ -28,6 +29,7 @@ export async function startAudit(
 ): Promise<{ status: number; body: Record<string, unknown> }> {
   // Ownership: the uid comes from the verified token. Only the owner or a superAdmin may audit a portfolio.
   if (!canEdit(caller, target.uid)) throw new AuditError("You can only audit your own portfolio", 403);
+  if (!auditRunEnabledServer()) throw new AuditError("Coming soon: starting new audits isn't available on this site yet", 503);
   if (!process.env.AUDITOR_URL || !process.env.AUDITOR_SECRET) throw new AuditError("Auditor is not configured", 503);
 
   let snapshot;

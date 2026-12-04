@@ -8,6 +8,7 @@ import { useAudit } from "@/lib/audit/useAudit";
 import type { AuditResult } from "@/lib/audit/types";
 import AuditReport from "./AuditReport";
 import { scopeToPage } from "@/lib/audit/scope";
+import { AUDIT_RUN_ENABLED_CLIENT } from "@/lib/audit/flags";
 
 /**
  * Floating "AI Audit & review" widget (bottom-left, next to the sidebar). Rendered only for a logged-in owner
@@ -34,6 +35,19 @@ function SparkleIcon({ className = "" }: { className?: string }) {
       <path fill={`url(#${id}-g)`} d="M10.5 5.5c.55 4.6 2.9 7.35 8 8-5.1.65-7.45 3.4-8 8-.55-4.6-2.9-7.35-8-8 5.1-.65 7.45-3.4 8-8z" />
       <path fill={`url(#${id}-g)`} d="M18.75 2.25c.2 1.5.95 2.3 2.5 2.5-1.55.2-2.3 1-2.5 2.5-.2-1.5-.95-2.3-2.5-2.5 1.55-.2 2.3-1 2.5-2.5z" />
     </svg>
+  );
+}
+
+/** Wraps a disabled row and shows a "Coming soon" tooltip on hover (disabled buttons get no hover events themselves). */
+function ComingSoon({ show, children }: { show: boolean; children: React.ReactNode }) {
+  if (!show) return <>{children}</>;
+  return (
+    <div className="group/soon relative">
+      {children}
+      <span className="pointer-events-none absolute right-2 top-1/2 z-10 -translate-y-1/2 rounded-md border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-200 opacity-0 shadow-lg shadow-black/50 transition-opacity duration-150 group-hover/soon:opacity-100">
+        Coming soon
+      </span>
+    </div>
   );
 }
 
@@ -144,6 +158,7 @@ export default function AuditWidget() {
 
   const expanded = view.kind === "results";
   const busy = !!audit.running;
+  const canRun = AUDIT_RUN_ENABLED_CLIENT;
 
   const runSite = async () => {
     const done = await audit.start({ kind: "site" });
@@ -202,10 +217,12 @@ export default function AuditWidget() {
       >
         {view.kind === "menu" ? (
           <div ref={menuRef} className="flex flex-col p-1.5">
-            <button type="button" className={`${rowBase} hover:bg-zinc-800/70`} onClick={runSite} disabled={busy}>
-              <span className="flex items-center gap-2 text-zinc-100">{running("site") && <Spinner />}Start new audit</span>
-              <span className="text-xs text-zinc-500">{running("site") ? `${audit.elapsed}s` : "whole site"}</span>
-            </button>
+            <ComingSoon show={!canRun}>
+              <button type="button" className={`${rowBase} hover:bg-zinc-800/70`} onClick={runSite} disabled={busy || !canRun}>
+                <span className="flex items-center gap-2 text-zinc-100">{running("site") && <Spinner />}Start new audit</span>
+                <span className="text-xs text-zinc-500">{running("site") ? `${audit.elapsed}s` : "whole site"}</span>
+              </button>
+            </ComingSoon>
             <button type="button" className={`${rowBase} hover:bg-zinc-800/70`} onClick={viewLast} disabled={busy || last === null}>
               <span className="text-zinc-100">View last audit</span>
               <span className="text-xs text-zinc-500">
@@ -215,10 +232,12 @@ export default function AuditWidget() {
             {projectSlug && (
               <>
                 <div className="my-1.5 border-t border-zinc-800" />
-                <button type="button" className={`${rowBase} hover:bg-zinc-800/70`} onClick={runProject} disabled={busy}>
-                  <span className="flex items-center gap-2 text-zinc-100">{running("page") && <Spinner />}Audit this project</span>
-                  <span className="max-w-[9rem] truncate text-xs text-zinc-500">{running("page") ? `${audit.elapsed}s` : projectLabel ?? projectSlug}</span>
-                </button>
+                <ComingSoon show={!canRun}>
+                  <button type="button" className={`${rowBase} hover:bg-zinc-800/70`} onClick={runProject} disabled={busy || !canRun}>
+                    <span className="flex items-center gap-2 text-zinc-100">{running("page") && <Spinner />}Audit this project</span>
+                    <span className="max-w-[9rem] truncate text-xs text-zinc-500">{running("page") ? `${audit.elapsed}s` : projectLabel ?? projectSlug}</span>
+                  </button>
+                </ComingSoon>
               </>
             )}
             {busy && (
