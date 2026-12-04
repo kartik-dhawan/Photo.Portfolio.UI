@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { AuthUser } from "@/lib/auth";
 import { canEdit } from "@/lib/auth";
 import { buildSnapshot, NotFoundError } from "./snapshot";
-import { cachedPageRun, createRun, finishRun, runsInLastHour, type RunDoc } from "./store";
+import { cachedPageRun, createRun, finishRun, runsInLastHour, setLastSiteRun, type RunDoc } from "./store";
 
 /**
  * Starts an audit for ONE user's site or page and returns immediately; the audit itself runs in `after()`
@@ -24,7 +24,7 @@ export class AuditError extends Error {
 
 export async function startAudit(
   caller: AuthUser,
-  target: { uid: string; scope: "site" | "page"; slug?: string; force?: boolean; aiRules?: boolean },
+  target: { uid: string; scope: "site" | "page"; slug?: string; force?: boolean; aiRules?: boolean; origin?: string },
 ): Promise<{ status: number; body: Record<string, unknown> }> {
   // Ownership: the uid comes from the verified token. Only the owner or a superAdmin may audit a portfolio.
   if (!canEdit(caller, target.uid)) throw new AuditError("You can only audit your own portfolio", 403);
@@ -32,7 +32,7 @@ export async function startAudit(
 
   let snapshot;
   try {
-    snapshot = await buildSnapshot(target.uid, target.scope === "page" ? target.slug : undefined);
+    snapshot = await buildSnapshot(target.uid, target.scope === "page" ? target.slug : undefined, target.origin);
   } catch (e) {
     if (e instanceof NotFoundError) throw new AuditError(e.message, 404);
     throw e;
@@ -65,8 +65,10 @@ export async function startAudit(
       const body = await res.json();
       if (!res.ok) throw new Error(body?.error ?? `auditor returned ${res.status}`);
       await finishRun(target.uid, runId, {
-        status: "done", scores: body.scores, counts: body.counts, resultJson: JSON.stringify(body),
+        status: "done", scores: body.scores, counts: body.counts, resultJson: JSON.stringify(body), resultVersion: body.version,
       });
+      // Only whole-site audits become the "last audit"; page audits are one-off reviews.
+      if (target.scope === "site") await setLastSiteRun(target.uid, { runId, scores: body.scores });
     } catch (e) {
       await finishRun(target.uid, runId, { status: "failed", error: e instanceof Error ? e.message : String(e) });
     }
@@ -74,6 +76,9 @@ export async function startAudit(
 
   return { status: 202, body: { runId, status: "running", poll: `/api/audit/runs/${runId}` } };
 }
+
+/** Origin of the incoming request (http://localhost:3000, staging, production…), so links match the environment. */
+export const originOf = (request: Request) => new URL(request.url).origin;
 
 /** Which portfolio does this request target? Own by default; a superAdmin may pass ?userId=. */
 export function targetUid(caller: AuthUser, request: Request): string {

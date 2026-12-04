@@ -1,5 +1,5 @@
 import { withAuth, jsonBody } from "@/lib/audit/http";
-import { AuditError, startAudit } from "@/lib/audit/run";
+import { AuditError, originOf, startAudit } from "@/lib/audit/run";
 import { NotFoundError, resolvePageUrl } from "@/lib/audit/snapshot";
 
 export const maxDuration = 300;
@@ -20,7 +20,7 @@ export const POST = withAuth(async (caller, request) => {
     throw e;
   }
   const { status, body: out } = await startAudit(caller, {
-    uid: target.uid, scope: "page", slug: target.slug, force: body.force === true, aiRules: body.aiRules !== false,
+    uid: target.uid, scope: "page", slug: target.slug, force: body.force === true, aiRules: body.aiRules !== false, origin: originOf(request),
   });
   return Response.json({ ...out, slug: target.slug }, { status });
 });

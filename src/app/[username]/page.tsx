@@ -11,7 +11,6 @@ import CollectionsGrid from "@/components/content/CollectionsGrid";
 import PageContent from "@/components/content/PageContent";
 import AdminRedirect from "@/components/AdminRedirect";
 import BrandsStrip from "@/components/home/BrandsStrip";
-import AuditButton from "@/components/audit/AuditButton";
 
 function isQuotaError(error: unknown): boolean {
   if (error instanceof Error) {
@@ -107,7 +106,6 @@ export default async function UserHomePage({ params }: PageProps) {
             )}
             <ScrollToWork />
             <BrandsStrip brands={brands} />
-            <AuditButton />
           </div>
         </div>
 

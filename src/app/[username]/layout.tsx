@@ -8,6 +8,8 @@ import SocialLinks from "@/components/SocialLinks";
 import TenantProvider from "@/components/TenantProvider";
 import ThemeProvider from "@/components/ThemeProvider";
 import GoogleAnalytics from "@/components/GoogleAnalytics";
+import AuditWidget from "@/components/audit/AuditWidget";
+import AuditTargetHighlighter from "@/components/audit/AuditTargetHighlighter";
 
 const DEFAULT_USERNAME = process.env.NEXT_PUBLIC_DEFAULT_USERNAME ?? "kartik";
 
@@ -90,6 +92,8 @@ export default async function UsernameLayout({ children, params }: LayoutProps) 
             </main>
           </div>
           <SocialLinks />
+          <AuditWidget />
+          <AuditTargetHighlighter />
         </ThemeProvider>
       </TenantProvider>
     </>

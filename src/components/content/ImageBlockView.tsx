@@ -35,7 +35,7 @@ export default function ImageBlockView({ block, brands }: Props) {
         className={`grid gap-4 grid-cols-1 ${isHalf ? "md:grid-cols-2" : ""}`}
       >
         {media.map((item, i) => (
-          <div key={i} className="flex flex-col gap-1">
+          <div key={i} id={`media-${block.id}-${i}`} className="flex scroll-mt-28 flex-col gap-1">
             <div
               className={`relative overflow-hidden w-full ${""} ${item.type === "image" ? "cursor-pointer" : ""}`}
               style={{ aspectRatio: ratio }}

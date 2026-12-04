@@ -29,7 +29,8 @@ export interface AuditSnapshot {
 export class NotFoundError extends Error {}
 
 /** Whole site (scope "site") or a single page (scope "page"; ~3 Firestore reads). */
-export async function buildSnapshot(uid: string, slug?: string): Promise<AuditSnapshot> {
+/** `origin`: the site the request came from (localhost / staging / production), used for page links in the result. */
+export async function buildSnapshot(uid: string, slug?: string, origin?: string): Promise<AuditSnapshot> {
   const db = getAdminDb();
   const userDoc = await db.collection("users").doc(uid).get();
   if (!userDoc.exists) throw new NotFoundError("user not found");
@@ -56,7 +57,7 @@ export async function buildSnapshot(uid: string, slug?: string): Promise<AuditSn
   return {
     exportedAt: new Date().toISOString(),
     source: `firestore (api, ${slug ? `page ${slug}` : "site"})`,
-    site: { baseUrl: process.env.NEXT_PUBLIC_SITE_URL ?? null, username: (profile.username as string) ?? null },
+    site: { baseUrl: origin ?? process.env.NEXT_PUBLIC_SITE_URL ?? null, username: (profile.username as string) ?? null },
     profile,
     sections: sectionDocs
       .map((d) => ({ id: d.id, ...pick(d.data(), SECTION_FIELDS) }))

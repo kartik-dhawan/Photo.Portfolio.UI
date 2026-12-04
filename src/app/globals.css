@@ -61,3 +61,15 @@ body {
 .animate-marquee:hover {
   animation-play-state: paused;
 }
+
+/* Audit deep links (AuditTargetHighlighter): pulse an outline around the linked photo/video/block. */
+@keyframes audit-target-pulse {
+  0%, 100% { outline-color: rgba(250, 204, 21, 0.95); box-shadow: 0 0 0 6px rgba(250, 204, 21, 0.18); }
+  50% { outline-color: rgba(250, 204, 21, 0.35); box-shadow: 0 0 0 14px rgba(250, 204, 21, 0.05); }
+}
+.audit-target {
+  outline: 3px solid rgba(250, 204, 21, 0.95);
+  outline-offset: 4px;
+  border-radius: 6px;
+  animation: audit-target-pulse 1.2s ease-in-out 4;
+}

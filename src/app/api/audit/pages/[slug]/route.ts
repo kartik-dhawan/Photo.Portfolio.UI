@@ -1,5 +1,5 @@
 import { withAuth, jsonBody } from "@/lib/audit/http";
-import { AuditError, startAudit, targetUid } from "@/lib/audit/run";
+import { AuditError, originOf, startAudit, targetUid } from "@/lib/audit/run";
 import { canEdit } from "@/lib/auth";
 import { listRuns, getRun } from "@/lib/audit/store";
 
@@ -17,7 +17,7 @@ export async function POST(request: Request, ctx: Ctx) {
   return withAuth(async (caller, req) => {
     const body = await jsonBody(req);
     const { status, body: out } = await startAudit(caller, {
-      uid: targetUid(caller, req), scope: "page", slug, force: body.force === true, aiRules: body.aiRules !== false,
+      uid: targetUid(caller, req), scope: "page", slug, force: body.force === true, aiRules: body.aiRules !== false, origin: originOf(req),
     });
     return Response.json(out, { status });
   })(request);

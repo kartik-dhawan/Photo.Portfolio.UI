@@ -29,6 +29,7 @@ another user's portfolio; anyone else gets `403` for a uid that isn't theirs.
 | `POST /api/audit/pages/{slug}` | `{ force?, aiRules? }` | `200 { runId, status: "done", cached: true }` if the page hasn't changed since its last audit, else `202` |
 | `GET /api/audit/pages/{slug}` | | latest finished run of that page with `result` (AuditResult) |
 | `POST /api/audit/url` | `{ url, force?, aiRules? }` | like pages; the URL's owner must be the caller |
+| `GET /api/audit/last` | `?full=1` for the result | the last **whole-site** audit (page audits never count) |
 | `GET /api/audit/runs?slug=&limit=` | | run history (summaries: status, scores, counts) |
 | `GET /api/audit/runs/{runId}` | | `{ status, scores, counts, error?, result: AuditResult \| null }` |
 
@@ -55,15 +56,29 @@ AUDITOR_SECRET=<same value as the auditor's AUDITOR_SECRET>
 pageUpdatedAt, scores, counts, error?, resultJson }`. Written and read only through the Admin SDK by these routes.
 Make sure Firestore security rules don't grant client reads on `portfolio_audits`.
 
-## UI
+## UI: floating "AI Audit & review" widget
 
-`src/components/audit/AuditButton.tsx` sits in the home hero (`src/app/[username]/page.tsx`, under the brands
-strip). It renders **only** when someone is logged in **and** viewing their own portfolio (or is a superAdmin,
-in which case it audits the portfolio being viewed via `?userId=`). The server enforces the same rule.
+`src/components/audit/AuditWidget.tsx`, mounted once in `src/app/[username]/layout.tsx`, so it is on every page.
+A round sparkle button at the bottom-left (next to the sidebar; social links own the bottom-right). It renders
+**only** for a logged-in owner of the portfolio being viewed, or a superAdmin (who then audits the viewed
+portfolio via `?userId=`). The server enforces the same rule. Hover tooltip: "AI Audit & review".
 
-- **Audit portfolio** → `POST /api/audit/site`, then polls `GET /api/audit/runs/{runId}` every 4 s (shows elapsed time).
-- **Last audit** → opens the most recent finished result without re-running.
-- Results open in a modal (`AuditReport.tsx`): score tiles (rules, reading & experience, client appeal),
-  the headline and top fixes, then each page (worst first; click to expand) with its stats, every check as a
-  chip (**green ✓ passing**, red ✕ failing, amber ! warning, blue i tip) and findings with AI suggestions.
-- Client-side types: `src/lib/audit/types.ts` (mirror of the auditor's AuditResult v1.0).
+Click → a small menu (styled like the Next.js dev-tools popover):
+
+| Row | Does | Saved as "last audit"? |
+|---|---|---|
+| **Start new audit** | whole-site audit (`POST /api/audit/site`) | **yes** |
+| **View last audit** | shows the last whole-site audit (`GET /api/audit/last?full=1`); the row shows its date and rules score | n/a |
+| **Audit this project** | only on a project page (last path segment matches a nav route); `POST /api/audit/pages/{slug}` | **no**: one-off review; stored with `expireAt` (+24 h) for polling and the unchanged-page cache |
+
+Opening results expands the same panel smoothly (animated width/height) into a large results view with a back
+arrow; the report (`AuditReport.tsx`) shows score tiles, headline, top fixes, and each page (worst first) with
+stats, check chips (**green ✓ passing**, red ✕, amber !, blue i) and findings with AI suggestions. Audits keep
+running if the panel is closed or you navigate within the portfolio (a green dot pulses on the button).
+
+Polling (`src/lib/audit/useAudit.ts`): first check at 15 s, then every 10 s, every 15 s after a minute
+(≈ 8–10 requests per audit). Planned: Firestore `onSnapshot` + streamed progress instead of polling.
+
+"Last audit" pointer: `portfolio_audits/{uid}` holds `lastSiteRunId`, `lastSiteRunAt`, `lastSiteScores`,
+updated only when a **whole-site** audit finishes. To auto-delete page reviews, add a Firestore **TTL policy** on
+the `expireAt` field of the `runs` collection group (Firebase console → Firestore → TTL).

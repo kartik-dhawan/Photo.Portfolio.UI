@@ -4,6 +4,8 @@ export interface AuditCheck { ruleId: string; name: string; category: string; ki
 export interface AuditFinding {
   id: string; ruleId: string; category: string; source: "code" | "ai"; severity: "error" | "warning" | "info";
   slug: string; target: string; message: string; suggestion?: string;
+  /** v1.1+: the exact photo/video this finding is about (thumbnails, deep links). */
+  media?: { url: string; kind: "image" | "video" | "youtube" | "instagram"; title: string | null; poster: string | null; blockId: string; index: number };
 }
 export interface AuditScores { rules: number; experience: number; client: number | null }
 export interface AuditPage {
