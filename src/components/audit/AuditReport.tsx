@@ -73,6 +73,33 @@ const fmtSec = (s: unknown) => { const n = Number(s ?? 0); return n >= 60 ? `${M
 
 // ── pieces ─────────────────────────────────────────────────────────────────────────────────────────────
 
+/** Shown when a photo/video has no preview or fails to load (404, removed, unsupported). */
+function MediaPlaceholder({ kind, large = false }: { kind: NonNullable<AuditFinding["media"]>["kind"]; large?: boolean }) {
+  const isVideo = kind !== "image";
+  const icon = large ? "h-10 w-10" : "h-5 w-5";
+  return (
+    <span className="flex h-full w-full flex-col items-center justify-center gap-1 bg-[repeating-linear-gradient(135deg,#18181b_0_6px,#141416_6px_12px)] text-zinc-500">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className={icon} aria-hidden>
+        {isVideo ? (
+          <>
+            <rect x="3" y="6" width="13" height="12" rx="2" />
+            <path d="M16 10.5l5-3v9l-5-3" />
+            <path d="M3 3l18 18" className="text-red-400/80" stroke="currentColor" />
+          </>
+        ) : (
+          <>
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <circle cx="9" cy="10" r="1.5" />
+            <path d="M21 16l-5-5-8 8" />
+            <path d="M3 3l18 18" className="text-red-400/80" stroke="currentColor" />
+          </>
+        )}
+      </svg>
+      <span className={large ? "text-xs" : "text-[9px] leading-none"}>{kind === "instagram" ? "Instagram" : "unavailable"}</span>
+    </span>
+  );
+}
+
 /** Larger asset for the hover preview: Cloudinary-resized still for photos, a light clip for videos. */
 function previewFor(m: NonNullable<AuditFinding["media"]>): { img?: string; video?: string } {
   if (m.kind === "youtube") {
@@ -93,6 +120,8 @@ const PREVIEW_W = 320;
 function Thumb({ f }: { f: AuditFinding }) {
   const { prefixRoute } = useTenant();
   const [rect, setRect] = useState<DOMRect | null>(null);
+  const [failed, setFailed] = useState(false); // thumbnail didn't load (e.g. the file 404s)
+  const [previewFailed, setPreviewFailed] = useState(false);
   const m = f.media!;
   const src = thumbFor(m);
   const label = m.title ?? `Untitled ${NOUN[m.kind]?.[0] ?? "item"}`;
@@ -116,22 +145,22 @@ function Thumb({ f }: { f: AuditFinding }) {
         onFocus={(e) => setRect(e.currentTarget.getBoundingClientRect())}
         onBlur={() => setRect(null)}
         className="group/t relative block h-16 w-16 shrink-0 cursor-pointer overflow-hidden rounded-md border border-zinc-800 bg-zinc-900 transition hover:border-yellow-400/70">
-        {src ? (
-          <img src={src} alt={label} loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover/t:scale-110" />
+        {src && !failed ? (
+          <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} className="h-full w-full object-cover transition-transform duration-300 group-hover/t:scale-110" />
         ) : (
-          <span className="flex h-full w-full items-center justify-center text-[10px] text-zinc-500">{m.kind === "instagram" ? "IG" : m.kind}</span>
+          <MediaPlaceholder kind={m.kind} />
         )}
-        {m.kind !== "image" && <span className="absolute bottom-0.5 right-0.5 rounded bg-black/70 px-1 text-[9px] text-white">▶</span>}
+        {m.kind !== "image" && src && !failed && <span className="absolute bottom-0.5 right-0.5 rounded bg-black/70 px-1 text-[9px] text-white">▶</span>}
       </a>
       {preview && typeof document !== "undefined" && createPortal(
         <div className="pointer-events-none fixed z-[80] overflow-hidden rounded-xl border border-zinc-700 bg-[#0a0a0a] shadow-2xl shadow-black/70" style={style}>
           <div className="flex h-60 items-center justify-center bg-black">
-            {preview.video ? (
-              <video src={preview.video} poster={m.poster ?? undefined} autoPlay muted loop playsInline className="h-full w-full object-contain" />
-            ) : preview.img ? (
-              <img src={preview.img} alt={label} className="h-full w-full object-contain" />
+            {failed || previewFailed || (!preview.video && !preview.img) ? (
+              <MediaPlaceholder kind={m.kind} large />
+            ) : preview.video ? (
+              <video src={preview.video} poster={m.poster ?? undefined} autoPlay muted loop playsInline onError={() => setPreviewFailed(true)} className="h-full w-full object-contain" />
             ) : (
-              <span className="text-xs text-zinc-500">No preview</span>
+              <img src={preview.img} alt="" onError={() => setPreviewFailed(true)} className="h-full w-full object-contain" />
             )}
           </div>
           <div className="flex flex-col gap-0.5 px-3 py-2">
@@ -173,7 +202,7 @@ function IssueGroup({ g }: { g: Group }) {
         )}
       </div>
       {withMedia.length > 0 && (
-        <div className="mt-2.5 flex gap-2 overflow-x-auto pb-1 pl-4">
+        <div className="audit-scroll mt-2.5 flex gap-2 overflow-x-auto pb-2 pl-4">
           {withMedia.map((f) => <Thumb key={f.id} f={f} />)}
         </div>
       )}
@@ -274,7 +303,7 @@ function PageCard({ page, findings, names, defaultOpen }: { page: AuditPage; fin
             {page.scores.client !== null && <span> · client appeal {page.scores.client}/10</span>}
           </p>
         </div>
-        {cover && <img src={thumbFor(cover.media!)!} alt="" className="hidden h-10 w-10 rounded object-cover opacity-80 sm:block" />}
+        {cover && <img src={thumbFor(cover.media!)!} alt="" onError={(e) => { e.currentTarget.style.display = "none"; }} className="hidden h-10 w-10 rounded object-cover opacity-80 sm:block" />}
         <span className="text-zinc-600">{open ? "−" : "+"}</span>
       </button>
       {open && (

@@ -222,7 +222,7 @@ export default function AuditWidget() {
                 ×
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto px-5 py-5">
+            <div className="audit-scroll flex-1 overflow-y-auto px-5 py-5">
               {view.result ? (
                 <AuditReport result={view.result} />
               ) : view.error ? (
