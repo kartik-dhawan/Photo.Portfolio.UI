@@ -24,3 +24,13 @@ export const SETTINGS_API_ROUTES = {
   get: (userId: string) => `/api/settings?userId=${userId}`,
   update: `/api/settings`,
 } as const;
+
+const AUDIT_BASE = "/api/audit";
+const asUser = (userId?: string) => (userId ? `?userId=${userId}` : "");
+
+export const AUDIT_API_ROUTES = {
+  site: (userId?: string) => `${AUDIT_BASE}/site${asUser(userId)}`,
+  page: (slug: string, userId?: string) => `${AUDIT_BASE}/pages/${slug}${asUser(userId)}`,
+  runs: (userId?: string) => `${AUDIT_BASE}/runs${asUser(userId)}`,
+  run: (runId: string, userId?: string) => `${AUDIT_BASE}/runs/${runId}${asUser(userId)}`,
+} as const;
