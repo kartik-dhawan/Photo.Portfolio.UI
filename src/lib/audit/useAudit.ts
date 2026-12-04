@@ -64,7 +64,7 @@ export function useAudit(asUser?: string) {
   }, [api, asUser]);
 
   /** Runs an audit and resolves with its result (or null on error; see `error`). */
-  const start = useCallback(async (job: AuditJob): Promise<AuditResult | null> => {
+  const start = useCallback(async (job: AuditJob): Promise<{ result: AuditResult; runId: string } | null> => {
     setError("");
     setRunning(job);
     startedAt.current = Date.now();
@@ -77,7 +77,7 @@ export function useAudit(asUser?: string) {
         ? ((await api(AUDIT_API_ROUTES.run(started.runId, asUser))) as AuditRun).result ?? null
         : await waitFor(started.runId);
       if (job.kind === "site") void refreshLast();
-      return result;
+      return result ? { result, runId: started.runId as string } : null;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Audit failed");
       return null;
@@ -86,13 +86,13 @@ export function useAudit(asUser?: string) {
     }
   }, [api, asUser, waitFor, refreshLast]);
 
-  const loadLast = useCallback(async (): Promise<{ result: AuditResult; at: string } | null> => {
+  const loadLast = useCallback(async (): Promise<{ result: AuditResult; at: string; runId: string } | null> => {
     setError("");
     try {
       const body = await api(AUDIT_API_ROUTES.last(asUser, true));
       setLast({ runId: body.runId, at: body.at, scores: body.scores });
       if (!body.result) throw new Error("That audit has no result.");
-      return { result: body.result as AuditResult, at: body.at as string };
+      return { result: body.result as AuditResult, at: body.at as string, runId: body.runId as string };
     } catch (e) {
       setError((e as { status?: number }).status === 404 ? "No whole-site audit yet. Start one first." : e instanceof Error ? e.message : "Could not load the last audit");
       return null;

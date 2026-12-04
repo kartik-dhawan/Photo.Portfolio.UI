@@ -10,6 +10,7 @@ import ThemeProvider from "@/components/ThemeProvider";
 import GoogleAnalytics from "@/components/GoogleAnalytics";
 import AuditWidget from "@/components/audit/AuditWidget";
 import AuditTargetHighlighter from "@/components/audit/AuditTargetHighlighter";
+import AuditReviewOverlay from "@/components/audit/AuditReviewOverlay";
 
 const DEFAULT_USERNAME = process.env.NEXT_PUBLIC_DEFAULT_USERNAME ?? "kartik";
 
@@ -94,6 +95,7 @@ export default async function UsernameLayout({ children, params }: LayoutProps) 
           <SocialLinks />
           <AuditWidget />
           <AuditTargetHighlighter />
+          <AuditReviewOverlay />
         </ThemeProvider>
       </TenantProvider>
     </>

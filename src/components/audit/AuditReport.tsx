@@ -3,7 +3,16 @@
 /* eslint-disable @next/next/no-img-element -- small remote thumbnails from Cloudinary/YouTube; next/image would need extra remote config */
 import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
+import { createContext, useContext } from "react";
 import { useTenant } from "@/components/TenantProvider";
+
+/** Firestore run id of the report being shown: page links add ?audit=<id> so the page opens in review mode. */
+const RunIdContext = createContext<string | undefined>(undefined);
+function useReviewHref() {
+  const { prefixRoute } = useTenant();
+  const runId = useContext(RunIdContext);
+  return (slug: string, hash = "") => `${prefixRoute(`/${slug}`)}${runId ? `?audit=${encodeURIComponent(runId)}` : ""}${hash}`;
+}
 import type { AuditCheck, AuditFinding, AuditPage, AuditResult } from "@/lib/audit/types";
 
 // ── helpers ───────────────────────────────────────────────────────────────────────────────────────────
@@ -118,14 +127,14 @@ const PREVIEW_W = 320;
 
 /** Thumbnail → opens the portfolio page in a new tab, scrolled to this exact item (#media-{blockId}-{index}). Hover → large preview. */
 function Thumb({ f }: { f: AuditFinding }) {
-  const { prefixRoute } = useTenant();
+  const reviewHref = useReviewHref();
   const [rect, setRect] = useState<DOMRect | null>(null);
   const [failed, setFailed] = useState(false); // thumbnail didn't load (e.g. the file 404s)
   const [previewFailed, setPreviewFailed] = useState(false);
   const m = f.media!;
   const src = thumbFor(m);
   const label = m.title ?? `Untitled ${NOUN[m.kind]?.[0] ?? "item"}`;
-  const href = `${prefixRoute(`/${f.slug}`)}#media-${m.blockId}-${m.index}`;
+  const href = reviewHref(f.slug, `#media-${m.blockId}-${m.index}`);
   const preview = rect ? previewFor(m) : null;
 
   // Place the preview beside the thumbnail, flipping to stay on screen.
@@ -331,8 +340,8 @@ function PageCard({ page, findings, names, defaultOpen }: { page: AuditPage; fin
 }
 
 function OpenPageLink({ slug }: { slug: string }) {
-  const { prefixRoute } = useTenant();
-  return <a href={prefixRoute(`/${slug}`)} target="_blank" rel="noreferrer" className="cursor-pointer text-xs text-zinc-500 underline-offset-2 hover:text-zinc-200 hover:underline">Open page ↗</a>;
+  const reviewHref = useReviewHref();
+  return <a href={reviewHref(slug)} target="_blank" rel="noreferrer" className="cursor-pointer text-xs text-zinc-500 underline-offset-2 hover:text-zinc-200 hover:underline">Open page ↗</a>;
 }
 
 function ScoreTile({ label, value, max = 100, sub }: { label: string; value: number | null; max?: number; sub?: string }) {
@@ -349,7 +358,7 @@ function ScoreTile({ label, value, max = 100, sub }: { label: string; value: num
 
 // ── report ─────────────────────────────────────────────────────────────────────────────────────────────
 
-export default function AuditReport({ result }: { result: AuditResult }) {
+export default function AuditReport({ result, runId }: { result: AuditResult; runId?: string }) {
   const names = useMemo(() => {
     const map = new Map<string, string>();
     for (const c of [...result.site.checks, ...result.pages.flatMap((p) => p.checks)]) map.set(c.ruleId, c.name);
@@ -361,6 +370,7 @@ export default function AuditReport({ result }: { result: AuditResult }) {
   const labelOf = (slug: string) => result.pages.find((p) => p.slug === slug)?.label ?? (slug === "(site)" ? "Whole site" : slug);
 
   return (
+    <RunIdContext.Provider value={runId}>
     <div className="flex flex-col gap-7">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <ScoreTile label="Rules" value={result.scores.rules} sub={`${result.counts.errors} to fix · ${result.counts.warnings} to improve`} />
@@ -413,5 +423,6 @@ export default function AuditReport({ result }: { result: AuditResult }) {
         {!result.findings.some((f) => f.media) && result.findings.length > 0 && " · run a new audit to see photo thumbnails"}
       </p>
     </div>
+    </RunIdContext.Provider>
   );
 }

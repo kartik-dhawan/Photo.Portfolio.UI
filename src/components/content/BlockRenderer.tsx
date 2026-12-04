@@ -14,7 +14,7 @@ interface Props {
 /** Every block gets an anchor (#block-{id}) so audit findings can link to it. */
 export default function BlockRenderer(props: Props) {
   return (
-    <div id={`block-${props.block.id}`} className="scroll-mt-28">
+    <div id={`block-${props.block.id}`} data-block-type={props.block.type} className="scroll-mt-28">
       <BlockContent {...props} />
     </div>
   );

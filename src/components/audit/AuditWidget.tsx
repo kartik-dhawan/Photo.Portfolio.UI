@@ -7,6 +7,7 @@ import { useTenant } from "@/components/TenantProvider";
 import { useAudit } from "@/lib/audit/useAudit";
 import type { AuditResult } from "@/lib/audit/types";
 import AuditReport from "./AuditReport";
+import { scopeToPage } from "@/lib/audit/scope";
 
 /**
  * Floating "AI Audit & review" widget (bottom-left, next to the sidebar). Rendered only for a logged-in owner
@@ -80,7 +81,10 @@ function ReportSkeleton() {
   );
 }
 
-type View = { kind: "menu" } | { kind: "results"; title: string; note?: string; result: AuditResult | null; error?: string };
+// For "Last audit" on a project page: `full` keeps the whole-site result and `scope` says which one is shown.
+type View =
+  | { kind: "menu" }
+  | { kind: "results"; title: string; note?: string; result: AuditResult | null; runId?: string; error?: string; full?: AuditResult; scope?: "project" | "site" };
 
 export default function AuditWidget() {
   const { isAuthenticated, uid, role } = useAppSelector((s) => s.auth);
@@ -98,6 +102,7 @@ export default function AuditWidget() {
   const [menuHeight, setMenuHeight] = useState(0);
   const menuRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const lastAt = useRef(""); // date of the last audit shown (for the project/site toggle)
 
   // Is this a project page? Last path segment must be one of this portfolio's nav routes.
   const projectSlug = useMemo(() => {
@@ -141,23 +146,39 @@ export default function AuditWidget() {
   const busy = !!audit.running;
 
   const runSite = async () => {
-    const result = await audit.start({ kind: "site" });
-    if (result) { setView({ kind: "results", title: "Whole-site audit", note: "Saved as your last audit", result }); setOpen(true); }
+    const done = await audit.start({ kind: "site" });
+    if (done) { setView({ kind: "results", title: "Whole-site audit", note: "Saved as your last audit", result: done.result, runId: done.runId }); setOpen(true); }
   };
   const runProject = async () => {
     if (!projectSlug) return;
-    const result = await audit.start({ kind: "page", slug: projectSlug });
-    if (result) { setView({ kind: "results", title: `Project review · ${projectLabel ?? projectSlug}`, note: "One-off review, not saved as your last audit", result }); setOpen(true); }
+    const done = await audit.start({ kind: "page", slug: projectSlug });
+    if (done) { setView({ kind: "results", title: `Project review · ${projectLabel ?? projectSlug}`, note: "One-off review, not saved as your last audit", result: done.result, runId: done.runId }); setOpen(true); }
+  };
+  // Expand right away with a skeleton; fill in when the data arrives (no dead click while it loads).
+  // On a project page, show only that project (toggle to the whole site in the header).
+  const lastView = (full: AuditResult, at: string, runId: string, scope: "project" | "site"): View => {
+    const scoped = scope === "project" && projectSlug ? scopeToPage(full, projectSlug) : full;
+    const name = projectLabel ?? projectSlug;
+    if (scope === "project" && !scoped) {
+      return { kind: "results", title: `Last audit · ${name}`, note: shortDate(at), result: null, runId, full, scope,
+        error: `“${name}” wasn't part of the last whole-site audit (it may be newer). Use “Audit this project”, or view the whole site.` };
+    }
+    return {
+      kind: "results", title: scope === "project" ? `Last audit · ${name}` : "Last audit",
+      note: `${scope === "project" ? "This project, from the whole-site audit" : "Whole site"} · ${shortDate(at)}`,
+      result: scoped, runId, full, scope,
+    };
   };
   // Expand right away with a skeleton; fill in when the data arrives (no dead click while it loads).
   const viewLast = async () => {
-    setView({ kind: "results", title: "Last audit", note: last?.at ? `Whole site · ${shortDate(last.at)}` : "Loading…", result: null });
+    const scope = projectSlug ? "project" : "site";
+    setView({ kind: "results", title: scope === "project" ? `Last audit · ${projectLabel ?? projectSlug}` : "Last audit", note: "Loading…", result: null, scope });
     const loaded = await audit.loadLast();
     setView((v) => {
-      if (v.kind !== "results" || v.title !== "Last audit") return v; // user navigated back meanwhile
-      return loaded
-        ? { kind: "results", title: "Last audit", note: `Whole site · ${shortDate(loaded.at)}`, result: loaded.result }
-        : { ...v, note: undefined, error: "Couldn't load the last audit." };
+      if (v.kind !== "results" || !v.title.startsWith("Last audit")) return v; // user navigated back meanwhile
+      if (!loaded) return { ...v, note: undefined, error: "Couldn't load the last audit." };
+      lastAt.current = loaded.at;
+      return lastView(loaded.result, loaded.at, loaded.runId, scope);
     });
   };
 
@@ -218,13 +239,20 @@ export default function AuditWidget() {
                 <span className="truncate text-sm text-zinc-100">{view.title}</span>
                 {view.note && <span className="text-[11px] text-zinc-500">{view.note}</span>}
               </div>
+              {view.full && projectSlug && (
+                <button type="button"
+                  onClick={() => setView(lastView(view.full!, lastAt.current || view.full!.createdAt, view.runId ?? "", view.scope === "project" ? "site" : "project"))}
+                  className="cursor-pointer rounded-md border border-zinc-800 px-2.5 py-1 text-[11px] text-zinc-400 hover:border-zinc-600 hover:text-zinc-200">
+                  {view.scope === "project" ? "Show whole site" : "Show this project"}
+                </button>
+              )}
               <button type="button" onClick={() => setOpen(false)} className="cursor-pointer rounded-md px-2 py-0.5 text-xl leading-none text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200" aria-label="Close">
                 ×
               </button>
             </div>
             <div className="audit-scroll flex-1 overflow-y-auto px-5 py-5">
               {view.result ? (
-                <AuditReport result={view.result} />
+                <AuditReport result={view.result} runId={view.runId} />
               ) : view.error ? (
                 <div className="flex flex-col items-start gap-3 py-10">
                   <p className="text-sm text-red-300">{audit.error || view.error}</p>
