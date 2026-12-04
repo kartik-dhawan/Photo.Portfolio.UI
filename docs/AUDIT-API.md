@@ -82,3 +82,10 @@ Polling (`src/lib/audit/useAudit.ts`): first check at 15 s, then every 10 s, eve
 "Last audit" pointer: `portfolio_audits/{uid}` holds `lastSiteRunId`, `lastSiteRunAt`, `lastSiteScores`,
 updated only when a **whole-site** audit finishes. To auto-delete page reviews, add a Firestore **TTL policy** on
 the `expireAt` field of the `runs` collection group (Firebase console → Firestore → TTL).
+
+## Rule descriptions (check tooltips)
+
+Each check chip shows what the rule means on hover. New results carry the description in `checks[].description`
+(AuditResult ≥ 1.1). For results saved earlier, the UI falls back to `src/lib/audit/rules-catalog.json`, a copy of
+the auditor's generated catalogue. **When rules change:** run `npm run rules` in `portfolio-auditor` and copy its
+`rules.catalog.json` over this file.

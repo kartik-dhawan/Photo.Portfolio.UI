@@ -4,6 +4,10 @@
 import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { createContext, useContext } from "react";
+// Fallback descriptions for results saved before checks carried their own (copied from portfolio-auditor: `npm run rules`).
+import ruleCatalog from "@/lib/audit/rules-catalog.json";
+
+const RULE_CATALOG = (ruleCatalog as { rules: Record<string, { name: string; description: string }> }).rules;
 import { useTenant } from "@/components/TenantProvider";
 
 /** Firestore run id of the report being shown: page links add ?audit=<id> so the page opens in review mode. */
@@ -282,8 +286,15 @@ function ChecksSummary({ checks }: { checks: AuditCheck[] }) {
       {open && (
         <div className="mt-2 flex flex-wrap gap-1.5">
           {[...shown].sort((a, b) => ["fail", "warn", "tip", "pass"].indexOf(a.status) - ["fail", "warn", "tip", "pass"].indexOf(b.status)).map((c) => (
-            <span key={c.ruleId} title={c.ruleId} className={`rounded-full border px-2 py-0.5 text-[11px] ${style[c.status]}`}>
+            <span key={c.ruleId} className={`group/chip relative cursor-help rounded-full border px-2 py-0.5 text-[11px] ${style[c.status]}`}>
               {c.status === "pass" ? "✓" : c.status === "fail" ? "✕" : c.status === "warn" ? "!" : "i"} {c.name}
+              <span role="tooltip" className="pointer-events-none absolute bottom-full left-0 z-20 mb-1.5 w-60 rounded-lg border border-zinc-700 bg-[#0a0a0a] px-2.5 py-2 text-[11px] leading-snug text-zinc-200 opacity-0 shadow-xl shadow-black/60 transition-opacity duration-150 group-hover/chip:opacity-100">
+                {c.description ?? RULE_CATALOG[c.ruleId]?.description ?? c.name}
+                <span className="mt-1 block text-[10px] text-zinc-500">
+                  {c.status === "pass" ? "Passing" : c.status === "fail" ? "Failing" : c.status === "warn" ? "Needs improvement" : "Tip"}
+                  {c.kind === "ai" ? " · judged by AI" : ""}
+                </span>
+              </span>
             </span>
           ))}
         </div>
@@ -329,9 +340,9 @@ function PageCard({ page, findings, names, defaultOpen }: { page: AuditPage; fin
             ))}
           </div>
           <IssueSections findings={findings} names={names} />
-          <div className="flex items-center justify-between">
-            <ChecksSummary checks={page.checks} />
-            <OpenPageLink slug={page.slug} />
+          <div className="flex items-start gap-4">
+            <div className="min-w-0 flex-1"><ChecksSummary checks={page.checks} /></div>
+            <div className="shrink-0 whitespace-nowrap pt-0.5"><OpenPageLink slug={page.slug} /></div>
           </div>
         </div>
       )}

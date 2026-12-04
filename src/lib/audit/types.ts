@@ -1,6 +1,6 @@
 // Client-side shape of the auditor's AuditResult v1.0 (source of truth: portfolio-auditor/src/result.ts).
 export type CheckStatus = "pass" | "fail" | "warn" | "tip" | "n/a";
-export interface AuditCheck { ruleId: string; name: string; category: string; kind: "code" | "ai"; status: CheckStatus }
+export interface AuditCheck { ruleId: string; name: string; category: string; kind: "code" | "ai"; status: CheckStatus; description?: string }
 export interface AuditFinding {
   id: string; ruleId: string; category: string; source: "code" | "ai"; severity: "error" | "warning" | "info";
   slug: string; target: string; message: string; suggestion?: string;
