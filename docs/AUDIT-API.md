@@ -89,3 +89,10 @@ Each check chip shows what the rule means on hover. New results carry the descri
 (AuditResult ≥ 1.1). For results saved earlier, the UI falls back to `src/lib/audit/rules-catalog.json`, a copy of
 the auditor's generated catalogue. **When rules change:** run `npm run rules` in `portfolio-auditor` and copy its
 `rules.catalog.json` over this file.
+
+## Production
+
+Starting audits is **enabled in production** (`AUDIT_RUNS_ENABLED = true` in `src/lib/audit/flags.ts`). It needs, on the
+portfolio app's Vercel project: `AUDITOR_URL` (the deployed `portfolio-auditor`, e.g. `https://<project>.vercel.app`) and
+`AUDITOR_SECRET` (same value as on the auditor). Set the flag to `false` to pause new audits ("Coming soon") without
+affecting viewing.
