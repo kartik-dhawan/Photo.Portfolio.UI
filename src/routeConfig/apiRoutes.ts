@@ -33,5 +33,7 @@ export const AUDIT_API_ROUTES = {
   page: (slug: string, userId?: string) => `${AUDIT_BASE}/pages/${slug}${asUser(userId)}`,
   runs: (userId?: string) => `${AUDIT_BASE}/runs${asUser(userId)}`,
   run: (runId: string, userId?: string) => `${AUDIT_BASE}/runs/${runId}${asUser(userId)}`,
+  sitePage: (runId: string, slug: string, userId?: string) => `${AUDIT_BASE}/site/${runId}/pages/${slug}${asUser(userId)}`,
+  siteFinish: (runId: string, userId?: string) => `${AUDIT_BASE}/site/${runId}/finish${asUser(userId)}`,
   last: (userId?: string, full = false) => `${AUDIT_BASE}/last${userId ? `?userId=${userId}${full ? "&full=1" : ""}` : full ? "?full=1" : ""}`,
 } as const;
