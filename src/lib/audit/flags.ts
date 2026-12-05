@@ -1,12 +1,13 @@
 /**
- * Starting new audits is local-only for now: enabled in `next dev`, disabled ("Coming soon") in production
- * builds until the auditor service is deployed. Viewing the last audit and review mode work everywhere.
- * NODE_ENV is inlined at build time, so this is the same check on the client and the server.
+ * Starting new audits ("Start new audit" / "Audit this project").
+ * Enabled everywhere now that the auditor service is deployed (Vercel, AUDITOR_URL / AUDITOR_SECRET).
+ * To pause it again, set this to false: the buttons show "Coming soon" and the API returns 503,
+ * while viewing the last audit and review mode keep working.
  */
-export const IS_LOCAL = process.env.NODE_ENV === "development";
+export const AUDIT_RUNS_ENABLED = true;
 
 /** Client: enables the widget's run buttons. */
-export const AUDIT_RUN_ENABLED_CLIENT = IS_LOCAL;
+export const AUDIT_RUN_ENABLED_CLIENT = AUDIT_RUNS_ENABLED;
 
-/** Server: enforced by the API routes that start audits. */
-export const auditRunEnabledServer = () => IS_LOCAL;
+/** Server: enforced by the API routes that start audits (they still need AUDITOR_URL / AUDITOR_SECRET). */
+export const auditRunEnabledServer = () => AUDIT_RUNS_ENABLED;
