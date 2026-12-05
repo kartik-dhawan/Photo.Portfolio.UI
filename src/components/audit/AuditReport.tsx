@@ -437,3 +437,81 @@ export default function AuditReport({ result, runId }: { result: AuditResult; ru
     </RunIdContext.Provider>
   );
 }
+
+// ── live view (whole-site audit in progress) ─────────────────────────────────────────────────────────────
+
+export interface LivePageView { slug: string; status: "queued" | "running" | "done" | "failed"; result?: AuditResult; error?: string }
+
+function PendingTile({ label }: { label: string }) {
+  return (
+    <div className="flex flex-col gap-1 rounded-xl border border-dashed border-zinc-800 bg-zinc-900/30 px-4 py-3">
+      <span className="text-[10px] uppercase tracking-[0.14em] text-zinc-500">{label}</span>
+      <span className="animate-pulse text-3xl text-zinc-700">··</span>
+      <span className="text-[11px] leading-snug text-zinc-500">Will be loaded when everything finishes</span>
+    </div>
+  );
+}
+
+/**
+ * Shown while a whole-site audit runs page by page: each page's card appears as soon as that page is done;
+ * the overall scores and the summary arrive at the end (then the full report replaces this view).
+ */
+export function LiveSiteReport({ pages, labels }: { pages: LivePageView[]; labels: Record<string, string> }) {
+  const done = pages.filter((p) => p.status === "done" || p.status === "failed").length;
+  const total = pages.length;
+  const labelOf = (slug: string) => labels[slug] ?? slug;
+  const order = { done: 0, running: 1, failed: 2, queued: 3 } as const;
+  const sorted = [...pages].sort((a, b) => order[a.status] - order[b.status]);
+  const firstDone = sorted.find((p) => p.status === "done")?.slug;
+  return (
+    <div className="flex flex-col gap-7">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <PendingTile label="Rules" />
+        <PendingTile label="Reading & experience" />
+        <PendingTile label="Client appeal" />
+        <PendingTile label="Checks passing" />
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <div className="flex items-baseline justify-between text-xs">
+          <span className="text-zinc-300">Auditing page by page · {done} of {total} done</span>
+          <span className="text-zinc-500">The AI summary and overall scores come last</span>
+        </div>
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+          <div className="h-full rounded-full bg-zinc-300 transition-[width] duration-500" style={{ width: `${total ? (done / total) * 100 : 0}%` }} />
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-2.5">
+        <span className="text-[11px] uppercase tracking-[0.14em] text-zinc-500">Pages · results appear as each finishes</span>
+        {sorted.map((p) => {
+          if (p.status === "done" && p.result?.pages[0]) {
+            const r = p.result;
+            const names = new Map(r.pages[0].checks.map((c) => [c.ruleId, c.name]));
+            return <PageCard key={p.slug} page={r.pages[0]} findings={r.findings.filter((f) => f.slug === p.slug)} names={names} defaultOpen={p.slug === firstDone} />;
+          }
+          return (
+            <div key={p.slug} className={`flex items-center gap-4 rounded-xl border px-4 py-3.5 ${p.status === "failed" ? "border-red-900/50 bg-red-950/10" : "border-zinc-800 bg-zinc-950/70"}`}>
+              <span className="flex w-9 justify-end">
+                {p.status === "running" ? (
+                  <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-zinc-700 border-t-zinc-200" aria-hidden />
+                ) : p.status === "failed" ? (
+                  <span className="text-red-300">✕</span>
+                ) : (
+                  <span className="h-2 w-2 rounded-full bg-zinc-700" aria-hidden />
+                )}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className={`truncate text-sm ${p.status === "queued" ? "text-zinc-500" : "text-zinc-200"}`}>{labelOf(p.slug)}</p>
+                <p className="text-[11px] text-zinc-500">
+                  {p.status === "running" ? "Auditing… checking files, rules and asking the AI editor" : p.status === "failed" ? `Couldn't audit: ${p.error ?? "unknown error"}` : "Queued"}
+                </p>
+              </div>
+              {p.status === "running" && <span className="h-10 w-10 animate-pulse rounded bg-zinc-800/70" aria-hidden />}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
