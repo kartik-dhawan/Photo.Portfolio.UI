@@ -273,7 +273,7 @@ export default function AuditWidget() {
               </button>
             </div>
             <div className="audit-scroll flex-1 overflow-y-auto px-5 py-5">
-              {audit.live ? <LiveSiteReport pages={audit.live} labels={navLabels} /> : <ReportSkeleton />}
+              {audit.live ? <LiveSiteReport pages={audit.live} labels={navLabels} runId={audit.liveRunId ?? undefined} /> : <ReportSkeleton />}
             </div>
           </div>
         ) : (
