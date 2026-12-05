@@ -11,7 +11,16 @@ interface Props {
   sectionNames?: SectionNames;
 }
 
-export default function BlockRenderer({ block, brands, prevBlockType, sectionNames }: Props) {
+/** Every block gets an anchor (#block-{id}) so audit findings can link to it. */
+export default function BlockRenderer(props: Props) {
+  return (
+    <div id={`block-${props.block.id}`} data-block-type={props.block.type} className="scroll-mt-28">
+      <BlockContent {...props} />
+    </div>
+  );
+}
+
+function BlockContent({ block, brands, prevBlockType, sectionNames }: Props) {
   const showTitle = prevBlockType !== block.type;
 
   switch (block.type) {

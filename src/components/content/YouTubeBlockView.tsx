@@ -28,7 +28,7 @@ export default function YouTubeBlockView({ block, brands }: Props) {
           ? brands?.find((b) => b.id === item.brandId)
           : undefined;
         return (
-          <div key={i} className="flex flex-col gap-1">
+          <div key={i} id={`media-${block.id}-${i}`} className="flex scroll-mt-28 flex-col gap-1">
             <div className="aspect-video w-full">
               <iframe
                 src={`https://www.youtube.com/embed/${videoId}`}

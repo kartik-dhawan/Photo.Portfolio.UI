@@ -65,6 +65,7 @@ export default function InstagramBlockView({ block, brands }: Props) {
           return (
             <a
               key={i}
+              id={`media-${block.id}-${i}`}
               href={item.url}
               target="_blank"
               rel="noopener noreferrer"
@@ -99,6 +100,7 @@ export default function InstagramBlockView({ block, brands }: Props) {
         return (
           <a
             key={i}
+            id={`media-${block.id}-${i}`}
             href={item.url}
             target="_blank"
             rel="noopener noreferrer"
