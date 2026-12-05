@@ -105,3 +105,11 @@ function safeJson(s?: string): Record<string, string> {
 }
 
 export { slugOf };
+
+/** Pages a whole-site audit covers: visible nav sections that have content. */
+export function auditablePageSlugs(snapshot: AuditSnapshot): string[] {
+  const withContent = new Set(snapshot.pages.map((p) => p.slug as string));
+  return snapshot.sections
+    .filter((s) => !s.hidden && !s.isNotLink && withContent.has(slugOf(s.route)))
+    .map((s) => slugOf(s.route));
+}

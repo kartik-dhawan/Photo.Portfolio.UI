@@ -32,6 +32,18 @@ export interface RunDoc {
   resultJson?: string;
   resultVersion?: string; // AuditResult version of resultJson (cache only reuses the current format)
   expireAt?: Timestamp; // page runs only (TTL)
+  pages?: string[]; // site runs (split mode): the pages to audit, one request each
+}
+
+/** One page's result inside a split site run: portfolio_audits/{uid}/runs/{runId}/pages/{slug}. */
+export interface SitePageDoc {
+  slug: string;
+  status: "done" | "failed";
+  finishedAt: string;
+  scores?: RunDoc["scores"];
+  outcome?: string;
+  error?: string;
+  resultJson?: string;
 }
 
 const parent = (uid: string) => getAdminDb().collection("portfolio_audits").doc(uid);
@@ -40,6 +52,17 @@ const runs = (uid: string) => parent(uid).collection("runs");
 export async function createRun(doc: RunDoc) {
   const expireAt = doc.scope === "page" ? Timestamp.fromMillis(Date.now() + PAGE_RUN_TTL_MS) : undefined;
   await runs(doc.uid).doc(doc.runId).set(stripUndefined({ ...doc, expireAt }));
+}
+
+const sitePages = (uid: string, runId: string) => runs(uid).doc(runId).collection("pages");
+
+export async function saveSitePage(uid: string, runId: string, doc: SitePageDoc) {
+  await sitePages(uid, runId).doc(doc.slug).set(stripUndefined(doc));
+}
+
+export async function getSitePages(uid: string, runId: string): Promise<SitePageDoc[]> {
+  const snap = await sitePages(uid, runId).get();
+  return snap.docs.map((d) => d.data() as SitePageDoc);
 }
 
 /** Called when a whole-site run finishes successfully: it becomes the user's "last audit". */

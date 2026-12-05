@@ -13,10 +13,14 @@ function nextDelay(elapsedMs: number) {
 const MAX_WAIT_MS = 6 * 60 * 1000;
 
 export type AuditJob = { kind: "site" } | { kind: "page"; slug: string };
+/** Live state of one page during a split whole-site audit (results appear as each page finishes). */
+export interface LivePage { slug: string; status: "queued" | "running" | "done" | "failed"; result?: AuditResult; error?: string }
 export interface LastAudit { runId: string; at: string; scores: AuditScores | null }
 
 export function useAudit(asUser?: string) {
   const [running, setRunning] = useState<AuditJob | null>(null);
+  const [progress, setProgress] = useState<{ done: number; total: number; failed: number } | null>(null); // site audits
+  const [live, setLive] = useState<LivePage[] | null>(null); // site audits: per-page results as they arrive
   const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState("");
   const [last, setLast] = useState<LastAudit | null | undefined>(undefined); // undefined = not loaded yet
@@ -63,6 +67,44 @@ export function useAudit(asUser?: string) {
     throw new Error("The audit is taking longer than expected. Check “View last audit” in a minute.");
   }, [api, asUser]);
 
+  /**
+   * Whole-site audit, split so every request stays short (Vercel free plan ≈ 60 s per request):
+   * start → one request per page (2 at a time) → finish (site summary). Failed pages are skipped, not fatal.
+   */
+  const runSiteSplit = useCallback(async (): Promise<{ result: AuditResult; runId: string } | null> => {
+    const started = await api(AUDIT_API_ROUTES.site(asUser), { method: "POST", body: JSON.stringify({}) });
+    const runId = started.runId as string;
+    const pages: string[] = started.pages ?? [];
+    let done = 0;
+    let failed = 0;
+    setProgress({ done, total: pages.length, failed });
+    const update = (slug: string, patch: Partial<LivePage>) => setLive((cur) => (cur ?? []).map((p) => (p.slug === slug ? { ...p, ...patch } : p)));
+    setLive(pages.map((slug) => ({ slug, status: "queued" })));
+    const queue = [...pages];
+    const worker = async () => {
+      while (queue.length) {
+        const slug = queue.shift()!;
+        if (!alive.current) throw new Error("Stopped (the widget was closed). Start the audit again.");
+        update(slug, { status: "running" });
+        try {
+          const r = await api(AUDIT_API_ROUTES.sitePage(runId, slug, asUser), { method: "POST", body: JSON.stringify({}) });
+          if (r.status === "failed") { failed++; update(slug, { status: "failed", error: r.error }); }
+          else update(slug, { status: "done", result: r.result ?? undefined });
+        } catch (e) {
+          failed++;
+          update(slug, { status: "failed", error: e instanceof Error ? e.message : String(e) });
+        }
+        done++;
+        setProgress({ done, total: pages.length, failed });
+      }
+    };
+    await Promise.all([worker(), worker()]); // 2 at a time: kind to the free-tier Gemini quota
+    if (failed === pages.length) throw new Error("No page could be audited. Is the auditor running?");
+    await api(AUDIT_API_ROUTES.siteFinish(runId, asUser), { method: "POST", body: JSON.stringify({}) });
+    const run: AuditRun = await api(AUDIT_API_ROUTES.run(runId, asUser));
+    return run.result ? { result: run.result, runId } : null;
+  }, [api, asUser]);
+
   /** Runs an audit and resolves with its result (or null on error; see `error`). */
   const start = useCallback(async (job: AuditJob): Promise<{ result: AuditResult; runId: string } | null> => {
     setError("");
@@ -70,21 +112,28 @@ export function useAudit(asUser?: string) {
     startedAt.current = Date.now();
     setElapsed(0);
     try {
-      const url = job.kind === "site" ? AUDIT_API_ROUTES.site(asUser) : AUDIT_API_ROUTES.page(job.slug, asUser);
-      const started = await api(url, { method: "POST", body: JSON.stringify({}) });
+      if (job.kind === "site") {
+        const site = await runSiteSplit();
+        void refreshLast();
+        return site;
+      }
+      const started = await api(AUDIT_API_ROUTES.page(job.slug, asUser), { method: "POST", body: JSON.stringify({}) });
       // An unchanged page comes back as a cached, already-finished run.
       const result = started.status === "done"
         ? ((await api(AUDIT_API_ROUTES.run(started.runId, asUser))) as AuditRun).result ?? null
         : await waitFor(started.runId);
-      if (job.kind === "site") void refreshLast();
       return result ? { result, runId: started.runId as string } : null;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Audit failed");
       return null;
     } finally {
       setRunning(null); // always clear the spinner (setState after unmount is a harmless no-op)
+      setProgress(null);
+      setLive(null);
     }
-  }, [api, asUser, waitFor, refreshLast]);
+  }, [api, asUser, waitFor, refreshLast, runSiteSplit]);
+
+
 
   const loadLast = useCallback(async (): Promise<{ result: AuditResult; at: string; runId: string } | null> => {
     setError("");
@@ -99,5 +148,5 @@ export function useAudit(asUser?: string) {
     }
   }, [api, asUser]);
 
-  return { running, elapsed, error, setError, last, refreshLast, start, loadLast };
+  return { running, progress, live, elapsed, error, setError, last, refreshLast, start, loadLast };
 }

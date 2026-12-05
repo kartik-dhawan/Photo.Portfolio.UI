@@ -2,7 +2,7 @@ import { withAuth, jsonBody } from "@/lib/audit/http";
 import { AuditError, originOf, startAudit } from "@/lib/audit/run";
 import { NotFoundError, resolvePageUrl } from "@/lib/audit/snapshot";
 
-export const maxDuration = 300;
+export const maxDuration = 60; // Vercel free plan: keep every request under ~60 s (site audits are split per page)
 
 /**
  * POST /api/audit/url   body: { url: "https://<site>/<username>/<slug>", force?, aiRules? }

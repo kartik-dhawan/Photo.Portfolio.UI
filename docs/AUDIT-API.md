@@ -25,7 +25,9 @@ another user's portfolio; anyone else gets `403` for a uid that isn't theirs.
 
 | Method & path | Body | Returns |
 |---|---|---|
-| `POST /api/audit/site` | `{ aiRules? }` | `202 { runId, status: "running", poll }` |
+| `POST /api/audit/site` | `{ aiRules? }` | `202 { runId, status: "running", mode: "split", pages: [slug…] }` |
+| `POST /api/audit/site/{runId}/pages/{slug}` | `{ aiRules? }` | audits one page of the run (~10–30 s) → `{ slug, status, scores }` |
+| `POST /api/audit/site/{runId}/finish` | `{ aiRules? }` | combines the page results (auditor `/audit/summary`), saves the run, makes it the **last audit** |
 | `POST /api/audit/pages/{slug}` | `{ force?, aiRules? }` | `200 { runId, status: "done", cached: true }` if the page hasn't changed since its last audit, else `202` |
 | `GET /api/audit/pages/{slug}` | | latest finished run of that page with `result` (AuditResult) |
 | `POST /api/audit/url` | `{ url, force?, aiRules? }` | like pages; the URL's owner must be the caller |
@@ -48,7 +50,10 @@ AUDITOR_SECRET=<same value as the auditor's AUDITOR_SECRET>
 # AUDIT_MAX_RUNS_PER_HOUR=20
 ```
 
-`maxDuration = 300` on the routes that start audits (a whole-site audit takes ~2 min on the free Gemini tier).
+Every audit route sets `maxDuration = 60` (Vercel free plan). **Whole-site audits are split**: the widget calls
+`/site` (start), then `/site/{runId}/pages/{slug}` for each page (2 at a time, showing "4/11 pages"), then
+`/site/{runId}/finish`. No single request audits the whole site. Page results live in
+`portfolio_audits/{uid}/runs/{runId}/pages/{slug}`; a site run expires after 30 min if never finished.
 
 ## Storage
 

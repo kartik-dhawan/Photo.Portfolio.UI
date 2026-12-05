@@ -6,7 +6,7 @@ import { useAppSelector } from "@/store";
 import { useTenant } from "@/components/TenantProvider";
 import { useAudit } from "@/lib/audit/useAudit";
 import type { AuditResult } from "@/lib/audit/types";
-import AuditReport from "./AuditReport";
+import AuditReport, { LiveSiteReport } from "./AuditReport";
 import { scopeToPage } from "@/lib/audit/scope";
 import { AUDIT_RUN_ENABLED_CLIENT } from "@/lib/audit/flags";
 
@@ -98,6 +98,7 @@ function ReportSkeleton() {
 // For "Last audit" on a project page: `full` keeps the whole-site result and `scope` says which one is shown.
 type View =
   | { kind: "menu" }
+  | { kind: "live" } // whole-site audit in progress: page results appear as they finish
   | { kind: "results"; title: string; note?: string; result: AuditResult | null; runId?: string; error?: string; full?: AuditResult; scope?: "project" | "site" };
 
 export default function AuditWidget() {
@@ -156,13 +157,18 @@ export default function AuditWidget() {
 
   if (!isOwner) return null;
 
-  const expanded = view.kind === "results";
+  const expanded = view.kind === "results" || view.kind === "live";
+  const navLabels = Object.fromEntries(navItems.map((n) => [n.route.replace(/^\//, ""), String(n.label)]));
   const busy = !!audit.running;
   const canRun = AUDIT_RUN_ENABLED_CLIENT;
 
+  // Open the live view right away; page cards fill in as each page finishes, then the full report replaces it.
   const runSite = async () => {
+    setView({ kind: "live" });
+    setOpen(true);
     const done = await audit.start({ kind: "site" });
     if (done) { setView({ kind: "results", title: "Whole-site audit", note: "Saved as your last audit", result: done.result, runId: done.runId }); setOpen(true); }
+    else setView((v) => (v.kind === "live" ? { kind: "menu" } : v)); // error message shows in the menu
   };
   const runProject = async () => {
     if (!projectSlug) return;
@@ -218,9 +224,9 @@ export default function AuditWidget() {
         {view.kind === "menu" ? (
           <div ref={menuRef} className="flex flex-col p-1.5">
             <ComingSoon show={!canRun}>
-              <button type="button" className={`${rowBase} hover:bg-zinc-800/70`} onClick={runSite} disabled={busy || !canRun}>
+              <button type="button" className={`${rowBase} hover:bg-zinc-800/70`} onClick={running("site") ? () => setView({ kind: "live" }) : runSite} disabled={(busy && !running("site")) || !canRun}>
                 <span className="flex items-center gap-2 text-zinc-100">{running("site") && <Spinner />}Start new audit</span>
-                <span className="text-xs text-zinc-500">{running("site") ? `${audit.elapsed}s` : "whole site"}</span>
+                <span className="text-xs text-zinc-500">{running("site") ? (audit.progress ? `${audit.progress.done}/${audit.progress.total} pages · view` : "starting…") : "whole site"}</span>
               </button>
             </ComingSoon>
             <button type="button" className={`${rowBase} hover:bg-zinc-800/70`} onClick={viewLast} disabled={busy || last === null}>
@@ -242,11 +248,33 @@ export default function AuditWidget() {
             )}
             {busy && (
               <p className="px-3 pb-2 pt-1 text-[11px] leading-snug text-zinc-500">
-                {audit.running?.kind === "site" ? "Checking every page against 65 rules and asking the AI editor. Usually 1–2 minutes." : "Reviewing this project. Usually 20–30 seconds."}{" "}
+                {audit.running?.kind === "site"
+                  ? `Auditing page by page against 65 rules with the AI editor${audit.progress ? ` (${audit.progress.done} of ${audit.progress.total} done${audit.progress.failed ? `, ${audit.progress.failed} failed` : ""})` : ""}. About 15–30 s per page.`
+                  : "Reviewing this project. Usually 20–30 seconds."}{" "}
                 You can close this panel; it keeps running.
               </p>
             )}
             {audit.error && <p className="px-3 pb-2 pt-1 text-[11px] text-red-400">{audit.error}</p>}
+          </div>
+        ) : view.kind === "live" ? (
+          <div className="flex h-full flex-col">
+            <div className="flex items-center gap-3 border-b border-zinc-800 px-4 py-3">
+              <button type="button" onClick={() => setView({ kind: "menu" })} className="cursor-pointer rounded-md px-1.5 py-0.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200" aria-label="Back">
+                ←
+              </button>
+              <div className="flex min-w-0 flex-1 flex-col">
+                <span className="flex items-center gap-2 text-sm text-zinc-100"><Spinner />Whole-site audit · in progress</span>
+                <span className="text-[11px] text-zinc-500">
+                  {audit.progress ? `${audit.progress.done} of ${audit.progress.total} pages done` : "Starting…"} · keeps running if you close this
+                </span>
+              </div>
+              <button type="button" onClick={() => setOpen(false)} className="cursor-pointer rounded-md px-2 py-0.5 text-xl leading-none text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200" aria-label="Close">
+                ×
+              </button>
+            </div>
+            <div className="audit-scroll flex-1 overflow-y-auto px-5 py-5">
+              {audit.live ? <LiveSiteReport pages={audit.live} labels={navLabels} /> : <ReportSkeleton />}
+            </div>
           </div>
         ) : (
           <div className="flex h-full flex-col">
@@ -295,7 +323,7 @@ export default function AuditWidget() {
         aria-expanded={open}
         onClick={() => {
           // Opening from the launcher always starts at the menu (results only open from a menu action).
-          if (!open) { setView({ kind: "menu" }); audit.setError(""); }
+          if (!open) { setView(audit.running?.kind === "site" ? { kind: "live" } : { kind: "menu" }); audit.setError(""); }
           setOpen((o) => !o);
         }}
         onMouseEnter={() => setHover(true)}
@@ -314,7 +342,7 @@ export default function AuditWidget() {
       </button>
       {hover && !open && (
         <span className="pointer-events-none absolute right-[56px] top-1/2 -translate-y-1/2 whitespace-nowrap rounded-md border border-zinc-800 bg-[#0a0a0a] px-2.5 py-1 text-xs text-zinc-200 shadow-lg shadow-black/50">
-          {busy ? `AI Audit & review · running ${audit.elapsed}s` : "AI Audit & review"}
+          {busy ? `AI Audit & review · ${audit.progress ? `${audit.progress.done}/${audit.progress.total} pages` : `running ${audit.elapsed}s`}` : "AI Audit & review"}
         </span>
       )}
     </div>

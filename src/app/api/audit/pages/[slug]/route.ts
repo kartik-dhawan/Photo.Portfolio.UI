@@ -3,7 +3,7 @@ import { AuditError, originOf, startAudit, targetUid } from "@/lib/audit/run";
 import { canEdit } from "@/lib/auth";
 import { listRuns, getRun } from "@/lib/audit/store";
 
-export const maxDuration = 300;
+export const maxDuration = 60; // Vercel free plan: keep every request under ~60 s (site audits are split per page)
 
 type Ctx = { params: Promise<{ slug: string }> };
 
