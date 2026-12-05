@@ -67,10 +67,16 @@ export default function AuditReviewOverlay() {
       try {
         const token = getAuthToken();
         const url = reviewId === "last" ? AUDIT_API_ROUTES.last(asUser, true) : AUDIT_API_ROUTES.run(reviewId, asUser);
-        const res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+        const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+        const res = await fetch(url, { headers });
         if (!res.ok) throw new Error(String(res.status));
-        const body = (await res.json()) as { result?: AuditResult | null };
-        if (!cancelled) setData({ key: requestKey, findings: (body.result?.findings ?? []).filter((f) => f.slug === slug) });
+        let result = ((await res.json()) as { result?: AuditResult | null }).result ?? null;
+        // A whole-site audit still in progress has no final result yet: use this page's own result if it's done.
+        if (!result && reviewId !== "last") {
+          const pageRes = await fetch(AUDIT_API_ROUTES.sitePage(reviewId, slug, asUser), { headers });
+          if (pageRes.ok) result = ((await pageRes.json()) as { result?: AuditResult | null }).result ?? null;
+        }
+        if (!cancelled) setData({ key: requestKey, findings: (result?.findings ?? []).filter((f) => f.slug === slug) });
       } catch {
         if (!cancelled) setData({ key: requestKey, findings: null, error: true });
       }

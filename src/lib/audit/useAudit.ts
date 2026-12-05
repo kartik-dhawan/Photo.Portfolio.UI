@@ -21,6 +21,7 @@ export function useAudit(asUser?: string) {
   const [running, setRunning] = useState<AuditJob | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number; failed: number } | null>(null); // site audits
   const [live, setLive] = useState<LivePage[] | null>(null); // site audits: per-page results as they arrive
+  const [liveRunId, setLiveRunId] = useState<string | null>(null); // site audits: run id (for review-mode links)
   const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState("");
   const [last, setLast] = useState<LastAudit | null | undefined>(undefined); // undefined = not loaded yet
@@ -74,6 +75,7 @@ export function useAudit(asUser?: string) {
   const runSiteSplit = useCallback(async (): Promise<{ result: AuditResult; runId: string } | null> => {
     const started = await api(AUDIT_API_ROUTES.site(asUser), { method: "POST", body: JSON.stringify({}) });
     const runId = started.runId as string;
+    setLiveRunId(runId);
     const pages: string[] = started.pages ?? [];
     let done = 0;
     let failed = 0;
@@ -130,6 +132,7 @@ export function useAudit(asUser?: string) {
       setRunning(null); // always clear the spinner (setState after unmount is a harmless no-op)
       setProgress(null);
       setLive(null);
+      setLiveRunId(null);
     }
   }, [api, asUser, waitFor, refreshLast, runSiteSplit]);
 
@@ -148,5 +151,5 @@ export function useAudit(asUser?: string) {
     }
   }, [api, asUser]);
 
-  return { running, progress, live, elapsed, error, setError, last, refreshLast, start, loadLast };
+  return { running, progress, live, liveRunId, elapsed, error, setError, last, refreshLast, start, loadLast };
 }

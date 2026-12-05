@@ -456,7 +456,7 @@ function PendingTile({ label }: { label: string }) {
  * Shown while a whole-site audit runs page by page: each page's card appears as soon as that page is done;
  * the overall scores and the summary arrive at the end (then the full report replaces this view).
  */
-export function LiveSiteReport({ pages, labels }: { pages: LivePageView[]; labels: Record<string, string> }) {
+export function LiveSiteReport({ pages, labels, runId }: { pages: LivePageView[]; labels: Record<string, string>; runId?: string }) {
   const done = pages.filter((p) => p.status === "done" || p.status === "failed").length;
   const total = pages.length;
   const labelOf = (slug: string) => labels[slug] ?? slug;
@@ -464,6 +464,7 @@ export function LiveSiteReport({ pages, labels }: { pages: LivePageView[]; label
   const sorted = [...pages].sort((a, b) => order[a.status] - order[b.status]);
   const firstDone = sorted.find((p) => p.status === "done")?.slug;
   return (
+    <RunIdContext.Provider value={runId}>
     <div className="flex flex-col gap-7">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <PendingTile label="Rules" />
@@ -513,5 +514,6 @@ export function LiveSiteReport({ pages, labels }: { pages: LivePageView[]; label
         })}
       </div>
     </div>
+    </RunIdContext.Provider>
   );
 }
